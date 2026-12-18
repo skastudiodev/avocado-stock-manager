@@ -7,6 +7,8 @@ import { ToastProvider } from './components/ui'
 import { loadMasters, type MasterData } from './services/ledgerService'
 import { useAuth } from './services/authStore'
 import { LoginScreen } from './components/LoginScreen'
+import { FirstRunWizard } from './components/FirstRunWizard'
+import { getSavedServerUrl } from './services/serverDiscovery'
 import DashboardSummary from './components/DashboardSummary'
 import ImportContainerForm from './components/ImportContainerForm'
 import TransferForm from './components/TransferForm'
@@ -40,10 +42,11 @@ const ALL_TABS: Array<{ id: Tab; label: string; icon: string; roles: UserRole[] 
 type UserRole = 'ADMIN' | 'OPERATOR' | 'VIEWER'
 
 export default function App() {
-  const { user, hydrated, isAdmin, isOperatorOrAdmin, logout } = useAuth()
+  const { user, hydrated, isAdmin, isOperatorOrAdmin, logout, serverUrl } = useAuth()
   const [tab, setTab] = useState<Tab>('dashboard')
   const [masters, setMasters] = useState<MasterData | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [showWizard, setShowWizard] = useState(false)
 
   const refreshMasters = useCallback(async () => {
     try {
@@ -59,6 +62,13 @@ export default function App() {
       void refreshMasters()
     }
   }, [hydrated, user, refreshMasters])
+
+  // Show wizard on first run (no saved server URL)
+  useEffect(() => {
+    if (hydrated && !user && !getSavedServerUrl()) {
+      setShowWizard(true)
+    }
+  }, [hydrated, user])
 
   // Filter tabs by role
   const tabs = ALL_TABS.filter((t) => user && t.roles.includes(user.role))
@@ -76,6 +86,14 @@ export default function App() {
         <div className="flex h-full items-center justify-center text-avocado-700">
           <div className="animate-pulse text-sm font-semibold">Loading auth…</div>
         </div>
+      </ToastProvider>
+    )
+  }
+
+  if (showWizard) {
+    return (
+      <ToastProvider>
+        <FirstRunWizard onComplete={() => setShowWizard(false)} />
       </ToastProvider>
     )
   }
