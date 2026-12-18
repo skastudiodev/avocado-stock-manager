@@ -24,7 +24,10 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
+
+      - name: Rebuild native modules
+        run: npm rebuild --arch=x64 --platform=win32
 
       - name: Build renderer
         run: npm run build:renderer
@@ -36,6 +39,8 @@ jobs:
         run: npm run dist
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_WINDOWS_CODE_SIGNING_ENABLED: 'false'
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
