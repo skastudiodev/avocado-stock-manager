@@ -42,7 +42,7 @@ const ALL_TABS: Array<{ id: Tab; label: string; icon: string; roles: UserRole[] 
 type UserRole = 'ADMIN' | 'OPERATOR' | 'VIEWER'
 
 export default function App() {
-  const { user, hydrated, isAdmin, isOperatorOrAdmin, logout, serverUrl } = useAuth()
+  const { user, hydrated, isAdmin, isOperatorOrAdmin, logout, serverUrl, setServerUrl } = useAuth()
   const [tab, setTab] = useState<Tab>('dashboard')
   const [masters, setMasters] = useState<MasterData | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -62,6 +62,12 @@ export default function App() {
       void refreshMasters()
     }
   }, [hydrated, user, refreshMasters])
+
+  // When the user switches server, the old token is invalid — force re-login.
+  const changeServer = useCallback(() => {
+    logout()
+    setShowWizard(true)
+  }, [logout])
 
   // Show wizard on first run (no saved server URL)
   useEffect(() => {
@@ -113,6 +119,23 @@ export default function App() {
           <div className="max-w-md rounded-xl border border-red-300 bg-white p-6 text-center shadow">
             <h2 className="text-lg font-bold text-red-700">Could not load data</h2>
             <p className="mt-2 text-sm text-slate-600">{error}</p>
+            {serverUrl && (
+              <p className="mt-2 text-xs text-slate-400 break-all">Server: {serverUrl}</p>
+            )}
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                onClick={() => { setError(null); void refreshMasters() }}
+                className="rounded-lg bg-avocado-600 px-4 py-2 text-sm font-semibold text-white hover:bg-avocado-700"
+              >
+                🔁 Retry connection
+              </button>
+              <button
+                onClick={changeServer}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                🖧 Change server address
+              </button>
+            </div>
           </div>
         </div>
       </ToastProvider>
@@ -155,6 +178,17 @@ export default function App() {
             ))}
           </nav>
           <div className="border-t border-avocado-800 px-4 py-3 space-y-2">
+            {serverUrl && (
+              <div className="flex items-center justify-between gap-2 text-xs text-avocado-400">
+                <span className="truncate" title={serverUrl}>🖧 {serverUrl}</span>
+                <button
+                  onClick={changeServer}
+                  className="shrink-0 rounded px-2 py-0.5 text-[11px] font-semibold text-avocado-300 hover:bg-avocado-900 hover:text-white"
+                >
+                  Change
+                </button>
+              </div>
+            )}
             <div className="flex items-center gap-2 text-xs text-avocado-400">
               <span className="font-medium">{user.username}</span>
               <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-avocado-700 text-white">

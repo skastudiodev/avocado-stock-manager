@@ -116,10 +116,22 @@ export async function testServer(url: string): Promise<{ ok: boolean; version?: 
   }
 }
 
+// Single canonical key — authStore uses the same one. The old key was a
+// typo'd duplicate ('avacate-server-url') that caused the two systems to
+// never see each other's value.
+const SERVER_URL_KEY = 'abacate-server-url';
+const LEGACY_SERVER_URL_KEY = 'avacate-server-url';
+
 /** Get saved server URL from localStorage. */
 export function getSavedServerUrl(): string | null {
-  if (typeof window !== 'undefined') {
-    return localStorage.getItem('avacate-server-url');
+  if (typeof window === 'undefined') return null;
+  const v = localStorage.getItem(SERVER_URL_KEY)
+    ?? localStorage.getItem(LEGACY_SERVER_URL_KEY);
+  if (v) {
+    // Migrate legacy value forward
+    localStorage.setItem(SERVER_URL_KEY, v);
+    localStorage.removeItem(LEGACY_SERVER_URL_KEY);
+    return v;
   }
   return null;
 }
@@ -127,13 +139,14 @@ export function getSavedServerUrl(): string | null {
 /** Save server URL to localStorage. */
 export function saveServerUrl(url: string) {
   if (typeof window !== 'undefined') {
-    localStorage.setItem('avacate-server-url', url.replace(/\/$/, ''));
+    localStorage.setItem(SERVER_URL_KEY, url.replace(/\/$/, ''));
   }
 }
 
 /** Clear saved server URL. */
 export function clearSavedServerUrl() {
   if (typeof window !== 'undefined') {
-    localStorage.removeItem('avacate-server-url');
+    localStorage.removeItem(SERVER_URL_KEY);
+    localStorage.removeItem(LEGACY_SERVER_URL_KEY);
   }
 }

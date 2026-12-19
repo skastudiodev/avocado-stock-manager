@@ -15,6 +15,7 @@ export function LoginScreen() {
   const [serverUrlInput, setServerUrlInput] = useState('')
   const [showServerSetup, setShowServerSetup] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [editingServer, setEditingServer] = useState(false)
 
   // Initialize httpClient with server URL once hydrated
   useEffect(() => {
@@ -23,7 +24,8 @@ export function LoginScreen() {
     }
   }, [hydrated, serverUrl])
 
-  // First launch: no server URL configured
+  // First launch: no server URL configured — pre-fill the panel with whatever
+  // is currently saved so the user can easily edit the IP and re-test.
   useEffect(() => {
     if (hydrated && !serverUrl) {
       setShowServerSetup(true)
@@ -46,8 +48,7 @@ export function LoginScreen() {
     }
   }
 
-  async function handleServerSetup(e: React.FormEvent) {
-    e.preventDefault()
+  async function handleServerSetup() {
     if (!serverUrlInput.trim()) return
     try {
       const url = serverUrlInput.trim().replace(/\/+$/, '')
@@ -57,12 +58,38 @@ export function LoginScreen() {
       await setServerUrl(url)
       httpClient.init().catch(console.error)
       setShowServerSetup(false)
+      setEditingServer(false)
       setServerUrlInput('')
       toast('success', 'Server connected!')
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Connection failed')
     }
   }
+
+  useEffect(() => {
+    if (editingServer) setServerUrlInput(serverUrl ?? '')
+  }, [editingServer, serverUrl])
+
+  const serverPanel = (
+    <div className="mb-4 rounded-lg border border-avocado-300 bg-avocado-50 p-3 space-y-2">
+      <p className="text-xs text-slate-600">
+        Currently connected to <code className="text-avocado-700 break-all">{serverUrl}</code>.
+        Enter a new address if the server moved.
+      </p>
+      <div className="flex gap-2">
+        <Input
+          type="url"
+          value={serverUrlInput}
+          onChange={(e) => setServerUrlInput(e.target.value)}
+          placeholder="http://192.168.1.50:3001"
+          className="flex-1"
+        />
+        <Button type="button" variant="primary" onClick={handleServerSetup} disabled={serverUrlInput === serverUrl}>
+          Test & Save
+        </Button>
+      </div>
+    </div>
+  )
 
   if (!hydrated) {
     return (
@@ -104,6 +131,7 @@ export function LoginScreen() {
   return (
     <div className="flex h-full items-center justify-center p-4">
       <Card className="w-full max-w-md" title="🥑 Abacate Stock Manager">
+        {editingServer && serverPanel}
         <form onSubmit={handleLogin} className="space-y-4">
           <Field label="Username">
             <Input
@@ -124,6 +152,13 @@ export function LoginScreen() {
           <div className="flex justify-end gap-2">
             <Button type="submit" variant="primary" disabled={busy}>
               {busy ? 'Signing in…' : 'Sign In'}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setEditingServer(v => !v)}
+            >
+              🖧 {editingServer ? 'Cancel' : 'Change server'}
             </Button>
           </div>
           <p className="text-xs text-slate-500 text-center">
