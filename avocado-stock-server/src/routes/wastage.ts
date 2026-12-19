@@ -5,7 +5,7 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, operatorOrAdmin } from '../middleware/auth';
-import { recordWastage, recordWastageLegacy, editWastage, voidWastage, listWastage, listInventory, availableContainers } from '../services/ledger';
+import { recordWastage, recordWastageLegacy, editWastage, voidWastage, listWastage } from '../services/ledger';
 import type { WastageInput, WastageLineInput, WastageLegacyInput, StockFilters } from '../types/inventory';
 
 const wastageLineSchema = z.object({
@@ -152,22 +152,4 @@ export async function wastageRoutes(app: FastifyInstance) {
     return reply.send({ ok: true, data: result });
   });
 
-  // GET /api/stock/available-containers (reuse)
-  app.get('/api/stock/available-containers', { preHandler: [authenticate, operatorOrAdmin] }, async (req, reply) => {
-    const branchId = Number(req.query.branchId);
-    const storageId = req.query.storageId ? Number(req.query.storageId) : null;
-    if (!branchId) return reply.code(400).send({ ok: false, error: 'branchId required' });
-    const containers = availableContainers(branchId, storageId);
-    return reply.send({ ok: true, data: containers });
-  });
-
-  // GET /api/stock/container-lines (reuse)
-  app.get('/api/stock/container-lines', { preHandler: [authenticate, operatorOrAdmin] }, async (req, reply) => {
-    const containerId = Number(req.query.containerId);
-    const branchId = Number(req.query.branchId);
-    const storageId = req.query.storageId ? Number(req.query.storageId) : null;
-    if (!containerId || !branchId) return reply.code(400).send({ ok: false, error: 'containerId and branchId required' });
-    const lines = listInventory({ container_id: containerId, branch_id: branchId, storage_location_id: storageId, include_zero: false });
-    return reply.send({ ok: true, data: lines });
-  });
 }
