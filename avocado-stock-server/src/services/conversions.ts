@@ -11,6 +11,9 @@
 import { MIX } from '../types/inventory'
 import type { PackType } from '../types/inventory'
 
+/** Re-export so consumers can import MIX via the conversions module. */
+export { MIX }
+
 /**
  * Assumed pieces-per-4kg-box when converting MIX / unknown-count stock to
  * alternate unit readouts. 17 is a mid-range commercial avocado count.
