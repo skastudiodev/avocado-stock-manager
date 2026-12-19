@@ -14,8 +14,8 @@ module.exports = {
     env: {
       NODE_ENV: 'production',
     },
-    error_file: '/home/skahmad936/avocado-stock/err.log',
-    out_file: '/home/skahmad936/avocado-stock/out.log',
+    error_file: './logs/err.log',
+    out_file: './logs/out.log',
     log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
     merge_logs: true,
     time: true,
