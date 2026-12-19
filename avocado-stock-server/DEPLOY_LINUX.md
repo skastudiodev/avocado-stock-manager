@@ -239,6 +239,30 @@ curl -X POST http://localhost:3001/api/auth/login \
   -d '{"username":"admin","password":"admin123"}'
 ```
 
+## 8b. Run with PM2 (instead of systemd)
+
+The repo ships [ecosystem.config.cjs](ecosystem.config.cjs) which runs the app
+directly via `tsx` (no build step required).
+
+```bash
+# Install PM2 as YOUR user (NEVER with sudo — see troubleshooting below)
+npm install -g pm2
+
+cd ~/Desktop/avocado-stock-manager/avocado-stock-server
+mkdir -p logs
+pm2 start ecosystem.config.cjs
+pm2 save
+pm2 startup          # follow the printed instruction to make it start on boot
+pm2 status            # should show avocado-stock-api online
+pm2 logs avocado-stock-api --lines 50
+```
+
+| Issue | Fix |
+|-------|-----|
+| `pm2 status` only shows processes when using `sudo` | Two separate PM2 daemons exist: a **root** one (from `sudo npm i -g pm2` / `sudo pm2 start`) and your user one. `sudo pm2` always talks to the root daemon. **One-time cleanup:** `sudo pm2 kill && sudo pm2 delete all` (stops & unregisters the root daemon's apps), then re-do `pm2 start ecosystem.config.cjs` **without** `sudo` and `pm2 save`. From then on plain `pm2 status` shows your app. |
+| `Script not found: .../dist/main.js` | Stale `ecosystem.config.js` (the old build-based config) — use `ecosystem.config.cjs` only; the `.js` file was removed from the repo. Pull and re-run `pm2 start ecosystem.config.cjs`. |
+| Permission errors in `node_modules` when deleting | An earlier `sudo npm install` left root-owned files. Fix: `sudo chown -R $USER:$USER node_modules` |
+
 ## 9. Backup Strategy
 
 ```bash
