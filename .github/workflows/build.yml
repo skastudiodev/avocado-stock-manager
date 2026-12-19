@@ -44,38 +44,9 @@ jobs:
           path: release/*.exe
           retention-days: 30
 
-  build-server:
-    name: Build Linux Server
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: avocado-stock-server/package-lock.json
-
-      - name: Install server dependencies
-        working-directory: ./avocado-stock-server
-        run: npm ci
-
-      - name: Build server
-        working-directory: ./avocado-stock-server
-        run: npm run build
-
-      - name: Upload server build
-        uses: actions/upload-artifact@v4
-        with:
-          name: server-build
-          path: avocado-stock-server/dist/
-          retention-days: 30
-
   create-release:
     name: Create GitHub Release
-    needs: [build-windows, build-server]
+    needs: [build-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Download Windows installer
@@ -84,23 +55,11 @@ jobs:
           name: windows-installer
           path: ./release
 
-      - name: Download server build
-        uses: actions/download-artifact@v4
-        with:
-          name: server-build
-          path: ./server-dist
-
-      - name: Create release archive for server
-        run: |
-          cd server-dist
-          tar -czf ../avocado-stock-server-linux.tar.gz .
-
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
           files: |
             release/*.exe
-            avocado-stock-server-linux.tar.gz
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
