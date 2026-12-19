@@ -23,6 +23,22 @@
     "xlsx": "^0.18.5",
     "zustand": "^5.1.0"
   },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "^45.7.0",
+    "electron-builder": "^25.1.8",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "vite": "^5.4.11",
+    "wait-on": "^8.0.2"
+  },
   "build": {
     "appId": "com.abacate.avocadostockmanager",
     "productName": "Abacate Avocado Stock Manager",
