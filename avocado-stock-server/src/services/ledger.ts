@@ -1563,4 +1563,5 @@ export function listWastage(filters: StockFilters = {}): WastageSummaryRow[] {
   return rows
 }
 
-export { isMix, roundPcs, parseCount, toPieces, MIX }
+export { isMix, roundPcs, parseCount, toPieces, MIX, applyDelta, getInventoryById, insertMovement }
+

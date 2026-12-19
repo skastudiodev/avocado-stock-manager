@@ -82,6 +82,42 @@ export function openDatabase(dbPath: string): Db {
         AND id NOT IN (SELECT DISTINCT brand_id FROM containers)`,
   );
 
+  // One-time cleanup: earlier builds auto-seeded demo branches (MUM/DEL/BLR/HYD)
+  // and their storage locations. These are operator data, not defaults, so we
+  // strip them from existing databases. Each DELETE is guarded by NOT EXISTS so
+  // anything real stock still references is left intact, and the whole block is
+  // wrapped in try/catch so an FK surprise can never block server startup.
+  try {
+    const defaultBranchCodes = ['MUM', 'DEL', 'BLR', 'HYD'];
+    const inList = defaultBranchCodes.map(() => '?').join(',');
+    const params = defaultBranchCodes;
+
+    // Drop demo storage locations first (child table), only when unused.
+    db.prepare(
+      `DELETE FROM storage_locations
+        WHERE branch_id IN (SELECT id FROM branches WHERE code IN (${inList}))
+          AND NOT EXISTS (SELECT 1 FROM inventory i WHERE i.storage_location_id = storage_locations.id)
+          AND NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.from_storage_id = storage_locations.id OR m.to_storage_id = storage_locations.id)
+          AND NOT EXISTS (SELECT 1 FROM mt_purchase_orders po WHERE po.storage_location_id = storage_locations.id)`,
+    ).run(...params);
+
+    // Drop demo branches, but only when nothing depends on them.
+    db.prepare(
+      `DELETE FROM branches
+        WHERE code IN (${inList})
+          AND NOT EXISTS (SELECT 1 FROM inventory i WHERE i.branch_id = branches.id)
+          AND NOT EXISTS (
+            SELECT 1 FROM stock_movements m
+            WHERE m.from_branch_id = branches.id OR m.to_branch_id = branches.id
+          )
+          AND NOT EXISTS (SELECT 1 FROM mt_purchase_orders po WHERE po.branch_id = branches.id)`,
+    ).run(...params);
+  } catch (err) {
+    // Never block startup on cleanup; log and continue.
+    // eslint-disable-next-line no-console
+    console.warn('[DB] demo branch/storage cleanup skipped:', (err as Error)?.message);
+  }
+
   return db;
 }
 

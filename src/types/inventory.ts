@@ -359,3 +359,82 @@ export interface StockFilters {
   search?: string | null
   include_zero?: boolean
 }
+
+// ---------------------------------------------------------------------------
+// Transfer Note types (client-side mirror of server types)
+// ---------------------------------------------------------------------------
+
+export type TransferNoteStatus = 'PENDING' | 'COMPLETED' | 'DISCREPANCY'
+
+export interface TransferNoteLineInput {
+  inventory_id: number
+  qty_pcs: number
+}
+
+export interface CreateTransferNoteInput {
+  lines: TransferNoteLineInput[]
+  from_branch_id: number
+  from_storage_location_id: number
+  to_branch_id: number
+  to_storage_location_id: number
+  movement_date: string
+  notes?: string | null
+}
+
+export interface ConfirmTransferNoteInput {
+  received_by_name: string
+  movement_date: string
+  lines: Array<{
+    inventory_id: number
+    received_pcs: number
+  }>
+}
+
+export interface TransferNote {
+  id: number
+  note_no: string
+  from_branch_id: number
+  from_storage_id: number
+  to_branch_id: number
+  to_storage_id: number
+  movement_date: string
+  notes: string | null
+  status: TransferNoteStatus
+  created_at: string
+  created_by_user_id: number | null
+  completed_at: string | null
+  completed_by_user_id: number | null
+  received_by_name: string | null
+  received_at: string | null
+  from_branch_name?: string
+  from_storage_name?: string
+  to_branch_name?: string
+  to_storage_name?: string
+}
+
+export interface TransferNoteLine {
+  id: number
+  note_id: number
+  inventory_id: number
+  brand_id: number
+  container_id: number
+  count_code: string
+  pack_type: PackType
+  from_branch_id: number
+  from_storage_id: number
+  sent_pcs: number
+  received_pcs: number | null
+  pack_qty: number | null
+  brand_name?: string
+  container_code?: string
+}
+
+export interface TransferNotePhoto {
+  id: number
+  note_id: number
+  filename: string
+  content_type: string
+  size_bytes: number
+  uploaded_by: number | null
+  created_at: string
+}

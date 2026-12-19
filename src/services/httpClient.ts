@@ -36,7 +36,7 @@ class HttpClient {
         ...headers,
       },
     });
-    
+
     // If 401, clear token and throw
     if (res.status === 401) {
       clearToken();
@@ -116,6 +116,20 @@ class HttpClient {
     record: (input: any) => this.request<{ ok: true; data: any }>('/api/transfer', { method: 'POST', body: JSON.stringify(input) }),
     bulk: (input: any) => this.request<{ ok: true; data: any }>('/api/transfer/bulk', { method: 'POST', body: JSON.stringify(input) }),
     history: () => this.request<{ ok: true; data: any[] }>('/api/transfer/history'),
+    // Transfer notes
+    createNote: (input: any) => this.request<{ ok: true; data: any }>('/api/transfer/note', { method: 'POST', body: JSON.stringify(input) }),
+    confirmNote: (input: any) => this.request<{ ok: true; data: any }>('/api/transfer/note/confirm', { method: 'POST', body: JSON.stringify(input) }),
+    completeNote: (note_id: number) => this.request<{ ok: true; data: any }>(`/api/transfer/note/${note_id}/complete`, { method: 'POST' }),
+    listNotes: (filters: any = {}) => this.request<{ ok: true; data: any[] }>('/api/transfer/notes', { params: filters }),
+    getNote: (note_id: number) => this.request<{ ok: true; data: any }>(`/api/transfer/note/${note_id}`),
+    uploadPhoto: (note_id: number, formData: FormData) => this.request<{ ok: true; data: any }>(`/api/transfer/note/${note_id}/photo`, {
+      method: 'POST',
+      body: formData,
+    }),
+    getPhoto: async (note_id: number, filename: string) => {
+      const base = await getServerUrl();
+      return `${base}/api/transfer/note/${note_id}/photo/${encodeURIComponent(filename)}`;
+    },
   };
 
   // ---- PO ----
@@ -181,78 +195,125 @@ class HttpClient {
     create: (input: any) => this.request<{ ok: true; data: any }>('/api/users', { method: 'POST', body: JSON.stringify(input) }),
     update: (id: number, input: any) => this.request<{ ok: true; data: any }>(`/api/users/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
     delete: (id: number) => this.request<{ ok: true; data: any }>(`/api/users/${id}`, { method: 'DELETE' }),
+    hardDelete: (id: number) => this.request<{ ok: true; data: any }>(`/api/users/${id}/hard`, { method: 'DELETE' }),
   };
 }
 
 export const httpClient = new HttpClient();
 
-// Backward-compatible window.api shape for gradual migration
-export const legacyApi = {
+// ============================================================================
+// Backward-compatible window.api shape — every method resolves to
+// { ok: true, data } | { ok: false, error } (never rejects), matching the
+// old IPC IpcResult<T> envelope so existing component code keeps working.
+// ============================================================================
+
+interface IpcResult<T = unknown> {
+  ok: boolean
+  data?: T
+  error?: string
+}
+
+function apiCall<T>(p: Promise<{ ok: true; data: T }>): Promise<IpcResult<T>> {
+  return p
+    .then((r) => ({ ok: true, data: r.data }))
+    .catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
+}
+
+function apiCallNoData(p: Promise<unknown>): Promise<IpcResult> {
+  return p
+    .then(() => ({ ok: true }))
+    .catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
+}
+
+export const legacyApi: any = {
   brands: {
-    list: () => httpClient.brands.list().then(r => ({ ok: true, data: r.data })),
-    upsert: (input: any) => httpClient.brands.upsert(input).then(r => ({ ok: true, data: r.data })),
-    remove: (id: number) => httpClient.brands.remove(id).then(r => ({ ok: true })),
+    list: () => apiCall(httpClient.brands.list()),
+    upsert: (input: any) => apiCall(httpClient.brands.upsert(input)),
+    remove: (id: number) => apiCallNoData(httpClient.brands.remove(id)),
   },
   branches: {
-    list: () => httpClient.branches.list().then(r => ({ ok: true, data: r.data })),
-    upsert: (input: any) => httpClient.branches.upsert(input).then(r => ({ ok: true, data: r.data })),
-    remove: (id: number) => httpClient.branches.remove(id).then(r => ({ ok: true })),
+    list: () => apiCall(httpClient.branches.list()),
+    upsert: (input: any) => apiCall(httpClient.branches.upsert(input)),
+    remove: (id: number) => apiCallNoData(httpClient.branches.remove(id)),
   },
   storage: {
-    list: (branchId: number | null) => httpClient.storage.list(branchId).then(r => ({ ok: true, data: r.data })),
-    upsert: (input: any) => httpClient.storage.upsert(input).then(r => ({ ok: true, data: r.data })),
-    remove: (id: number) => httpClient.storage.remove(id).then(r => ({ ok: true })),
+    list: (branchId: number | null) => apiCall(httpClient.storage.list(branchId)),
+    upsert: (input: any) => apiCall(httpClient.storage.upsert(input)),
+    remove: (id: number) => apiCallNoData(httpClient.storage.remove(id)),
   },
   parties: {
-    list: () => httpClient.parties.list().then(r => ({ ok: true, data: r.data })),
-    upsert: (input: any) => httpClient.parties.upsert(input).then(r => ({ ok: true, data: r.data })),
-    remove: (id: number) => httpClient.parties.remove(id).then(r => ({ ok: true })),
-    branchHint: (partyId: number) => httpClient.parties.branchHint(partyId).then(r => ({ ok: true, data: r.data })),
-    branches: (partyId: number) => httpClient.parties.branches(partyId).then(r => ({ ok: true, data: r.data })),
+    list: () => apiCall(httpClient.parties.list()),
+    upsert: (input: any) => apiCall(httpClient.parties.upsert(input)),
+    remove: (id: number) => apiCallNoData(httpClient.parties.remove(id)),
+    branchHint: (partyId: number) => apiCall(httpClient.parties.branchHint(partyId)),
+    branches: (partyId: number) => apiCall(httpClient.parties.branches(partyId)),
   },
   counts: {
-    list: () => httpClient.counts.list().then(r => ({ ok: true, data: r.data })),
-    add: (code: string) => httpClient.counts.add(code).then(r => ({ ok: true, data: r.data })),
-    remove: (code: string) => httpClient.counts.remove(code).then(r => ({ ok: true })),
+    list: () => apiCall(httpClient.counts.list()),
+    add: (code: string) => apiCall(httpClient.counts.add(code)),
+    remove: (code: string) => apiCallNoData(httpClient.counts.remove(code)),
   },
   containers: {
-    list: () => httpClient.containers.list().then(r => ({ ok: true, data: r.data })),
-    codeStatus: (code: string) => httpClient.containers.codeStatus(code).then(r => ({ ok: true, data: r.data })),
+    list: () => apiCall(httpClient.containers.list()),
+    codeStatus: (code: string) => apiCall(httpClient.containers.codeStatus(code)),
   },
   stock: {
-    import: (input: any) => httpClient.import(input).then(r => ({ ok: true, data: r.data })),
-    transfer: (input: any) => httpClient.transfer.record(input).then(r => ({ ok: true, data: r.data })),
-    bulkTransfer: (input: any) => httpClient.transfer.bulk(input).then(r => ({ ok: true, data: r.data })),
-    transferHistory: () => httpClient.transfer.history().then(r => ({ ok: true, data: r.data })),
-    sale: (input: any) => httpClient.sales.legacy(input).then(r => ({ ok: true, data: r.data })),
-    wastage: (input: any) => httpClient.wastage.legacy(input).then(r => ({ ok: true, data: r.data })),
-    inventory: (filters: any = {}) => httpClient.stock.inventory(filters).then(r => ({ ok: true, data: r.data })),
+    import: (input: any) => apiCall(httpClient.import(input)),
+    transfer: (input: any) => apiCall(httpClient.transfer.record(input)),
+    bulkTransfer: (input: any) => apiCall(httpClient.transfer.bulk(input)),
+    transferHistory: () => apiCall(httpClient.transfer.history()),
+    // Transfer notes
+    createTransferNote: (input: any) => apiCall(httpClient.transfer.createNote(input)),
+    confirmTransferNote: (input: any) => apiCall(httpClient.transfer.confirmNote(input)),
+    completeTransferNote: (note_id: number) => apiCall(httpClient.transfer.completeNote(note_id)),
+    listTransferNotes: (filters: any = {}) => apiCall(httpClient.transfer.listNotes(filters)),
+    getTransferNote: (note_id: number) => apiCall(httpClient.transfer.getNote(note_id)),
+    uploadTransferNotePhoto: (params: any) => {
+      const { note_id, filename, content_type, size_bytes, base64 } = params;
+      // Convert base64 to blob for multipart upload
+      const byteChars = atob(base64);
+      const byteArrays = [];
+      for (let offset = 0; offset < byteChars.length; offset += 512) {
+        const slice = byteChars.slice(offset, offset + 512);
+        const byteNumbers = new Array(slice.length);
+        for (let i = 0; i < slice.length; i++) byteNumbers[i] = slice.charCodeAt(i);
+        byteArrays.push(new Uint8Array(byteNumbers));
+      }
+      const blob = new Blob(byteArrays, { type: content_type });
+      const formData = new FormData();
+      formData.append('photo', blob, filename);
+      return apiCall(httpClient.transfer.uploadPhoto(note_id, formData));
+    },
+    getPhoto: (note_id: number, filename: string) => httpClient.transfer.getPhoto(note_id, filename),
+    sale: (input: any) => apiCall(httpClient.sales.legacy(input)),
+    wastage: (input: any) => apiCall(httpClient.wastage.legacy(input)),
+    inventory: (filters: any = {}) => apiCall(httpClient.stock.inventory(filters)),
     availableContainers: (branchId: number, storageId: number | null) =>
-      httpClient.stock.availableContainers(branchId, storageId).then(r => ({ ok: true, data: r.data })),
+      apiCall(httpClient.stock.availableContainers(branchId, storageId)),
     containerLines: (containerId: number, branchId: number, storageId: number | null) =>
-      httpClient.stock.containerLines(containerId, branchId, storageId).then(r => ({ ok: true, data: r.data })),
+      apiCall(httpClient.stock.containerLines(containerId, branchId, storageId)),
   },
   po: {
-    dispatch: (input: any) => httpClient.po.dispatch(input).then(r => ({ ok: true, data: r.data })),
-    receipt: (input: any) => httpClient.po.receipt(input).then(r => ({ ok: true, data: r.data })),
-    list: (filters: any = {}) => httpClient.po.list(filters).then(r => ({ ok: true, data: r.data })),
-    lines: (poId: number) => httpClient.po.lines(poId).then(r => ({ ok: true, data: r.data })),
-    delete: (poId: number) => httpClient.po.delete(poId).then(r => ({ ok: true, data: r.data })),
+    dispatch: (input: any) => apiCall(httpClient.po.dispatch(input)),
+    receipt: (input: any) => apiCall(httpClient.po.receipt(input)),
+    list: (filters: any = {}) => apiCall(httpClient.po.list(filters)),
+    lines: (poId: number) => apiCall(httpClient.po.lines(poId)),
+    delete: (poId: number) => apiCall(httpClient.po.delete(poId)),
   },
   movements: {
-    list: (filters: any = {}) => httpClient.movements.list(filters).then(r => ({ ok: true, data: r.data })),
+    list: (filters: any = {}) => apiCall(httpClient.movements.list(filters)),
   },
   dashboard: {
-    get: (filters: any = {}) => httpClient.dashboard.get(filters).then(r => ({ ok: true, data: r.data })),
+    get: (filters: any = {}) => apiCall(httpClient.dashboard.get(filters)),
   },
   backups: {
-    create: (tag: string) => httpClient.backups.create(tag).then(r => ({ ok: true, data: r.data })),
-    list: () => httpClient.backups.list().then(r => ({ ok: true, data: r.data })),
+    create: (tag: string) => apiCall(httpClient.backups.create(tag)),
+    list: () => apiCall(httpClient.backups.list()),
   },
   app: {
-    info: () => ({ ok: true, data: { db_path: 'server' } }),
+    info: () => Promise.resolve({ ok: true, data: { db_path: 'server' } }),
   },
   reconcile: {
-    run: () => httpClient.reconcile.run().then(r => ({ ok: true, data: r.data })),
+    run: () => apiCall(httpClient.reconcile.run()),
   },
 };

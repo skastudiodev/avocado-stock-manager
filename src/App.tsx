@@ -172,7 +172,7 @@ export default function App() {
 
         {/* Main area */}
         <main className="min-w-0 flex-1 overflow-y-auto p-6">
-          {tab === 'dashboard' && <DashboardSummary masters={masters} />}
+          {tab === 'dashboard' && <DashboardSummary masters={masters} onNavigate={(t) => setTab(t)} />}
           {tab === 'import' && <ImportContainerForm masters={masters} onSaved={refreshMasters} />}
           {tab === 'transfer' && <TransferForm masters={masters} onSaved={refreshMasters} />}
           {tab === 'po' && <ModernTradeGrnForm masters={masters} onSaved={refreshMasters} />}

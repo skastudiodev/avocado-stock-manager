@@ -1,12 +1,21 @@
 // ============================================================================
-// Transfer routes: bulk transfer + history.
+// Transfer routes: bulk transfer + history + transfer notes.
 // ============================================================================
 
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { authenticate, operatorOrAdmin } from '../middleware/auth';
 import { recordBulkTransfer, recordTransfer, transferHistory, listInventory, availableContainers } from '../services/ledger';
-import type { TransferInput, BulkTransferInput, TransferHistoryRow, StockFilters } from '../types/inventory';
+import {
+  createTransferNote, confirmTransferNote, completeTransferNote,
+  listTransferNotes, getTransferNote, uploadTransferNotePhoto,
+  getTransferNotePhotoPath,
+} from '../services/transfer-notes';
+import type {
+  TransferInput, BulkTransferInput, TransferHistoryRow, StockFilters,
+  CreateTransferNoteInput, ConfirmTransferNoteInput,
+} from '../types/inventory';
+import multer from 'multer';
 
 const transferLineSchema = z.object({
   inventory_id: z.number().int().positive(),
@@ -135,5 +144,132 @@ export async function transferRoutes(app: FastifyInstance) {
     const { listInventory } = await import('../services/ledger');
     const inventory = listInventory(filters);
     return reply.send({ ok: true, data: inventory });
+  });
+
+  // -------- Transfer Note routes --------
+
+  // POST /api/transfer/note — create a transfer note (stock goes in transit)
+  app.post('/api/transfer/note', {
+    preHandler: [authenticate, operatorOrAdmin],
+    schema: {
+      body: {
+        type: 'object',
+        required: ['lines', 'from_branch_id', 'from_storage_location_id', 'to_branch_id', 'to_storage_location_id', 'movement_date'],
+        properties: {
+          lines: { type: 'array', minItems: 1, items: { type: 'object', required: ['inventory_id', 'qty_pcs'], properties: { inventory_id: { type: 'integer' }, qty_pcs: { type: 'number', minimum: 1 } } } },
+          from_branch_id: { type: 'integer' },
+          from_storage_location_id: { type: 'integer' },
+          to_branch_id: { type: 'integer' },
+          to_storage_location_id: { type: 'integer' },
+          movement_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+          notes: { type: ['string', 'null'] },
+        },
+      },
+    },
+  }, async (req, reply) => {
+    const input = req.body as CreateTransferNoteInput;
+    const authReq = req as any;
+    const result = createTransferNote(input, authReq.user.id);
+    if (!result.ok) return reply.code(400).send({ ok: false, error: result.error });
+    return reply.send({ ok: true, data: result });
+  });
+
+  // POST /api/transfer/note/:note_id/confirm — destination confirms received qty
+  app.post('/api/transfer/note/:note_id/confirm', {
+    preHandler: [authenticate, operatorOrAdmin],
+    schema: {
+      params: { type: 'object', required: ['note_id'], properties: { note_id: { type: 'integer' } } },
+      body: {
+        type: 'object',
+        required: ['received_by_name', 'movement_date', 'lines'],
+        properties: {
+          received_by_name: { type: 'string' },
+          movement_date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+          lines: { type: 'array', items: { type: 'object', required: ['inventory_id', 'received_pcs'], properties: { inventory_id: { type: 'integer' }, received_pcs: { type: 'number', minimum: 0 } } } },
+        },
+      },
+    },
+  }, async (req, reply) => {
+    const params = req.params as any;
+    const note_id = Number(params.note_id);
+    const input = { ...req.body as ConfirmTransferNoteInput, note_id } as ConfirmTransferNoteInput & { note_id: number };
+    const authReq = req as any;
+    const result = confirmTransferNote(input, authReq.user.id);
+    if (!result.ok) return reply.code(400).send({ ok: false, error: result.error });
+    return reply.send({ ok: true, data: result });
+  });
+
+  // POST /api/transfer/note/:note_id/complete — source operator completes the note
+  app.post('/api/transfer/note/:note_id/complete', {
+    preHandler: [authenticate, operatorOrAdmin],
+    schema: {
+      params: { type: 'object', required: ['note_id'], properties: { note_id: { type: 'integer' } } },
+    },
+  }, async (req, reply) => {
+    const params = req.params as any;
+    const note_id = Number(params.note_id);
+    const authReq = req as any;
+    const result = completeTransferNote(note_id, authReq.user.id);
+    if (!result.ok) return reply.code(400).send({ ok: false, error: result.error });
+    return reply.send({ ok: true, data: result });
+  });
+
+  // GET /api/transfer/notes — list transfer notes
+  app.get('/api/transfer/notes', { preHandler: [authenticate, operatorOrAdmin] }, async (req, reply) => {
+    const q = req.query as any;
+    const filters = {
+      status: q.status ?? null,
+      branch_id: q.branch_id ? Number(q.branch_id) : null,
+      direction: q.direction ?? null,
+      limit: q.limit ? Number(q.limit) : 500,
+    };
+    const notes = listTransferNotes(filters);
+    return reply.send({ ok: true, data: notes });
+  });
+
+  // GET /api/transfer/note/:note_id — get a single note with lines and photos
+  app.get('/api/transfer/note/:note_id', { preHandler: [authenticate, operatorOrAdmin] }, async (req, reply) => {
+    const params = req.params as any;
+    const note_id = Number(params.note_id);
+    const note = getTransferNote(note_id);
+    if (!note) return reply.code(404).send({ ok: false, error: 'Transfer note not found' });
+    return reply.send({ ok: true, data: note });
+  });
+
+  // POST /api/transfer/note/:note_id/photo — upload a photo for a note
+  app.post('/api/transfer/note/:note_id/photo', {
+    preHandler: [authenticate, operatorOrAdmin],
+  }, async (req, reply) => {
+    const params = req.params as any;
+    const note_id = Number(params.note_id);
+    const upload = multer({ dest: '/tmp' }).single('photo');
+    upload(req as any, reply.raw as any, async (err: any) => {
+      if (err) return reply.code(400).send({ ok: false, error: err.message });
+      const file = (req as any).file;
+      if (!file) return reply.code(400).send({ ok: false, error: 'No photo uploaded' });
+      const authReq = req as any;
+      const result = uploadTransferNotePhoto(
+        note_id,
+        file.originalname,
+        file.mimetype,
+        file.buffer,
+        authReq.user.id,
+      );
+      if (!result.ok) return reply.code(400).send({ ok: false, error: result.error });
+      return reply.send({ ok: true, data: result });
+    });
+  });
+
+  // GET /api/transfer/note/:note_id/photo/:filename — serve a stored photo
+  app.get('/api/transfer/note/:note_id/photo/:filename', { preHandler: [authenticate, operatorOrAdmin] }, async (req, reply) => {
+    const params = req.params as any;
+    const note_id = Number(params.note_id);
+    const filename = params.filename as string;
+    const filePath = getTransferNotePhotoPath(note_id, filename);
+    if (!filePath) return reply.code(404).send({ ok: false, error: 'Photo not found' });
+    const fs = await import('fs');
+    const stream = fs.createReadStream(filePath);
+    reply.type('image/*');
+    return reply.send(stream);
   });
 }

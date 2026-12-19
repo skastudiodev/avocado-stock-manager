@@ -110,4 +110,52 @@ export async function usersRoutes(app: FastifyInstance) {
 
     return reply.send({ ok: true, data: { message: 'User deactivated' } });
   });
+
+  // DELETE /api/users/:id/hard - Hard delete user (Admin only).
+  // Removes the row after clearing audit FKs that reference it.
+  app.delete('/api/users/:id/hard', {
+    preHandler: [authenticate, adminOnly],
+  }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const userId = Number(id);
+    const authReq = req as any;
+
+    if (userId === authReq.user.id) {
+      return reply.code(400).send({ ok: false, error: 'Cannot delete yourself' });
+    }
+
+    const target = getDb()
+      .prepare(`SELECT role, is_active FROM users WHERE id = ?`)
+      .get(userId) as { role: string; is_active: number } | undefined;
+    if (!target) {
+      return reply.code(404).send({ ok: false, error: 'User not found' });
+    }
+
+    if (target.role === 'ADMIN' && target.is_active === 1) {
+      const adminCount = getDb()
+        .prepare(`SELECT COUNT(*) as n FROM users WHERE role = 'ADMIN' AND is_active = 1`)
+        .get() as { n: number };
+      if (adminCount.n <= 1) {
+        return reply.code(400).send({ ok: false, error: 'Cannot delete the last active admin' });
+      }
+    }
+
+    const db = getDb();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      // Clear audit FK references so the delete doesn't violate constraints.
+      db.prepare(`UPDATE stock_movements SET created_by_user_id = NULL WHERE created_by_user_id = ?`).run(userId);
+      db.prepare(`UPDATE sale_records SET created_by_user_id = NULL WHERE created_by_user_id = ?`).run(userId);
+      db.prepare(`UPDATE sale_records SET last_modified_by = NULL WHERE last_modified_by = ?`).run(userId);
+      db.prepare(`UPDATE wastage_records SET created_by_user_id = NULL WHERE created_by_user_id = ?`).run(userId);
+      db.prepare(`UPDATE wastage_records SET last_modified_by = NULL WHERE last_modified_by = ?`).run(userId);
+      db.prepare(`DELETE FROM users WHERE id = ?`).run(userId);
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* no-op */ }
+      throw err;
+    }
+
+    return reply.send({ ok: true, data: { message: 'User deleted' } });
+  });
 }

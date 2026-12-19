@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS users (
 -- Seed default admin (password = 'admin123' — change on first login!)
 -- bcrypt hash for 'admin123' with cost 10
 INSERT OR IGNORE INTO users (username, password_hash, role, full_name)
-VALUES ('admin', '$2b$10$K7L1OJ4B8Z9Y6X3W2V1U0u9T8R7Q6P5O4N3M2L1K0J9I8H7G6F5E4D3C2B1A0', 'ADMIN', 'System Administrator');
+VALUES ('admin', '$2b$10$BP5yr5FLy55SosTDRl8rlOvOov6sjvV03AldNPG36NZ5lDIG6aXCm', 'ADMIN', 'System Administrator');
 
 -- ---------------------------------------------------------------------------
 -- Inventory (materialized pcs balances, one row per key)
@@ -239,6 +239,66 @@ CREATE TABLE IF NOT EXISTS app_settings (
 );
 
 -- ---------------------------------------------------------------------------
+-- Transfer notes (document-driven transfers)
+-- A transfer note is created first (stock leaves source as TRANSFER_OUT,
+-- going "in transit"). The destination receives it, verifies + signs the note,
+-- photographs it, and the operator completes the note. On completion a
+-- TRANSFER_IN is posted at the destination with the RECEIVED quantity; a
+-- shortfall is intentionally NOT auto-wastaged — it is left as a visible gap
+-- (sent > received on the note) for the operator to reconcile manually.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS transfer_notes (
+  id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_no               TEXT NOT NULL UNIQUE COLLATE NOCASE,  -- 'TN-YYYYMMDD-NNN'
+  from_branch_id        INTEGER NOT NULL REFERENCES branches(id),
+  from_storage_id       INTEGER NOT NULL REFERENCES storage_locations(id),
+  to_branch_id          INTEGER NOT NULL REFERENCES branches(id),
+  to_storage_id         INTEGER NOT NULL REFERENCES storage_locations(id),
+  movement_date         TEXT NOT NULL,                          -- 'YYYY-MM-DD'
+  notes                 TEXT,
+  status                TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','COMPLETED','DISCREPANCY')),
+  created_at            TEXT NOT NULL DEFAULT (datetime('now')),
+  created_by_user_id    INTEGER REFERENCES users(id),
+  completed_at          TEXT,
+  completed_by_user_id  INTEGER REFERENCES users(id),
+  received_by_name      TEXT,                                    -- who signed at destination
+  received_at           TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_tn_status ON transfer_notes(status);
+CREATE INDEX IF NOT EXISTS idx_tn_date ON transfer_notes(movement_date);
+
+CREATE TABLE IF NOT EXISTS transfer_note_lines (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_id         INTEGER NOT NULL REFERENCES transfer_notes(id) ON DELETE CASCADE,
+  inventory_id    INTEGER NOT NULL REFERENCES inventory(id),
+  brand_id        INTEGER NOT NULL,          -- denormalised snapshot for the printable note
+  container_id    INTEGER NOT NULL,
+  count_code      TEXT NOT NULL,
+  pack_type       TEXT NOT NULL,
+  from_branch_id  INTEGER NOT NULL,
+  from_storage_id INTEGER NOT NULL,
+  sent_pcs        INTEGER NOT NULL,
+  received_pcs    INTEGER,                    -- NULL until the note is completed
+  pack_qty        REAL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tnl_note ON transfer_note_lines(note_id);
+
+CREATE TABLE IF NOT EXISTS transfer_note_photos (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_id         INTEGER NOT NULL REFERENCES transfer_notes(id) ON DELETE CASCADE,
+  filename        TEXT NOT NULL,             -- stored under <data>/uploads/transfer-notes/<note_id>/
+  content_type    TEXT NOT NULL,
+  size_bytes      INTEGER NOT NULL,
+  uploaded_by     INTEGER REFERENCES users(id),
+  created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_tnp_note ON transfer_note_photos(note_id);
+
+-- ---------------------------------------------------------------------------
 -- Seeds (INSERT OR IGNORE so re-running is harmless)
 -- ---------------------------------------------------------------------------
 
@@ -248,14 +308,6 @@ INSERT OR IGNORE INTO count_sizes (code, is_mix, sort_order) VALUES
   ('30',0,30),('32',0,32),('34',0,34),('36',0,36),('38',0,38),
   ('MIX',1,999);
 
--- No brand seeds: brands are real-world supplier/import names and must be
--- entered by the operator in Masters (or inline on the import screen).
-
-INSERT OR IGNORE INTO branches (name, code) VALUES
-  ('Mumbai','MUM'), ('Delhi','DEL'), ('Bangalore','BLR'), ('Hyderabad','HYD');
-
--- Mumbai gets both a cold store and a warehouse by default.
-INSERT OR IGNORE INTO storage_locations (branch_id, name, type)
-  SELECT id, 'Mumbai Cold Storage', 'COLD_STORAGE' FROM branches WHERE code='MUM';
-INSERT OR IGNORE INTO storage_locations (branch_id, name, type)
-  SELECT id, 'Mumbai Warehouse', 'WAREHOUSE' FROM branches WHERE code='MUM';
+-- No brand / branch / storage-location seeds: these are real-world values and
+-- must be entered by the operator in Masters. Count sizes are the only masters
+-- seeded, since they are a fixed, known domain (10..38 + MIX).

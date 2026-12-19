@@ -37,6 +37,8 @@ export function LoginScreen() {
     try {
       await login(username.trim(), password)
       toast('success', `Welcome, ${username}!`)
+      // Force a small delay to allow state to propagate before UI updates
+      await new Promise(resolve => setTimeout(resolve, 100))
     } catch (err) {
       toast('error', err instanceof Error ? err.message : 'Login failed')
     } finally {

@@ -16,7 +16,15 @@ import type {
   Brand, Channel, Container, DashboardData, InventoryRow, MtPurchaseOrder, StockFilters, StockMovement,
 } from '../types/api'
 
-export default function DashboardSummary({ masters }: { masters: MasterData }) {
+export type DashboardNavTarget = 'import' | 'sales' | 'transfer' | 'po'
+
+export default function DashboardSummary({
+  masters,
+  onNavigate,
+}: {
+  masters: MasterData
+  onNavigate?: (tab: DashboardNavTarget) => void
+}) {
   const toast = useToast()
   const [filters, setFilters] = useState<StockFilters>({})
   const [view, setView] = useState<'stock' | 'movements' | 'pos'>('stock')
@@ -96,10 +104,10 @@ export default function DashboardSummary({ masters }: { masters: MasterData }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={doExport}>⬇ Export .xlsx</Button>
-          <Button variant="ghost" size="sm" onClick={() => { /* TODO: navigate to import */ }}>🚢 New Import</Button>
-          <Button variant="ghost" size="sm" onClick={() => { /* TODO: navigate to sales */ }}>💵 New Sale</Button>
-          <Button variant="ghost" size="sm" onClick={() => { /* TODO: navigate to transfer */ }}>🔄 New Transfer</Button>
-          <Button variant="ghost" size="sm" onClick={() => { /* TODO: navigate to PO */ }}>🛒 New PO</Button>
+          <Button variant="ghost" size="sm" onClick={() => onNavigate?.('import')} disabled={!onNavigate}>🚢 New Import</Button>
+          <Button variant="ghost" size="sm" onClick={() => onNavigate?.('sales')} disabled={!onNavigate}>💵 New Sale</Button>
+          <Button variant="ghost" size="sm" onClick={() => onNavigate?.('transfer')} disabled={!onNavigate}>🔄 New Transfer</Button>
+          <Button variant="ghost" size="sm" onClick={() => onNavigate?.('po')} disabled={!onNavigate}>🛒 New PO</Button>
         </div>
       </div>
 

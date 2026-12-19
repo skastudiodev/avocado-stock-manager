@@ -7,6 +7,8 @@ import type {
   PoDispatchInput, PoLineRow, SaleInput, StockFilters, StockMovement,
   StorageLocation,
   TransferHistoryRow, TransferInput, WastageInput,
+  TransferNote, TransferNoteLine, TransferNotePhoto, TransferNoteStatus,
+  CreateTransferNoteInput, ConfirmTransferNoteInput,
 } from './inventory'
 
 export interface PartyBranchHint {
@@ -109,6 +111,31 @@ export interface AbacateApi {
     transfer(input: TransferInput): Promise<IpcResult<MutationAck>>
     bulkTransfer(input: BulkTransferInput): Promise<IpcResult<MutationAck>>
     transferHistory(): Promise<IpcResult<TransferHistoryRow[]>>
+    /** Create a transfer note (stock goes in transit). */
+    createTransferNote(input: CreateTransferNoteInput): Promise<IpcResult<{ ok: true; note_id: number; note_no: string }>>
+    /** Destination confirms received qty per line. */
+    confirmTransferNote(input: ConfirmTransferNoteInput & { note_id: number }): Promise<IpcResult<MutationAck>>
+    /** Source operator completes the note (posts TRANSFER_IN). */
+    completeTransferNote(note_id: number): Promise<IpcResult<MutationAck>>
+    /** List transfer notes with optional filters. */
+    listTransferNotes(filters?: {
+      status?: TransferNoteStatus | null
+      branch_id?: number | null
+      direction?: 'from' | 'to' | null
+      limit?: number
+    }): Promise<IpcResult<TransferNote[]>>
+    /** Get a single transfer note with lines and photos. */
+    getTransferNote(note_id: number): Promise<IpcResult<TransferNote & { lines: TransferNoteLine[]; photos: TransferNotePhoto[] }>>
+    /** Upload a photo for a transfer note. */
+    uploadTransferNotePhoto(params: {
+      note_id: number
+      filename: string
+      content_type: string
+      size_bytes: number
+      base64: string
+    }): Promise<IpcResult<{ ok: true; filename: string; size_bytes: number }>>
+    /** Full URL to fetch a stored transfer-note photo. */
+    getPhoto(note_id: number, filename: string): Promise<string>
     sale(input: {
       inventory_id: number
       qty_pcs: number
@@ -166,6 +193,8 @@ export type {
   InventoryRow, StockMovement, MtPurchaseOrder, PoLineRow, AvailableContainer,
   Brand, Branch, Party, Container, CountSize, StorageLocation,
   TransferInput, BulkTransferInput, TransferLineInput, TransferHistoryRow,
+  TransferNote, TransferNoteLine, TransferNotePhoto, TransferNoteStatus,
+  CreateTransferNoteInput, ConfirmTransferNoteInput,
   PoDispatchLineInput,
   SaleInput, WastageInput, ImportInput, MasterInput,
   StockFilters, Channel, MovementType, PackType, WastageReason,

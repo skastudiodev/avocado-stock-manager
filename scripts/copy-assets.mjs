@@ -1,12 +1,4 @@
-// Copies non-TS assets needed by the compiled Electron main process
-// (schema.sql sits next to the compiled database.js in dist-electron).
-import { copyFileSync, mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const from = join(root, 'electron', 'db', 'schema.sql')
-const toDir = join(root, 'dist-electron', 'electron', 'db')
-mkdirSync(toDir, { recursive: true })
-copyFileSync(from, join(toDir, 'schema.sql'))
-console.log('[copy-assets] electron/db/schema.sql -> dist-electron/electron/db/schema.sql')
+// The Electron main process is now a pure renderer shell: all data lives on
+// the Linux server (Fastify + SQLite). There are no local DB assets to copy,
+// so this step is intentionally a no-op. Kept as a build hook for future use.
+console.log('[copy-assets] no local assets required (server-backed build)')

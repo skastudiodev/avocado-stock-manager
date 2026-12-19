@@ -70,7 +70,8 @@ export const useAuth = create<AuthState>()(
           throw new Error(err.error || 'Login failed');
         }
 
-        const { token, user } = await res.json();
+        const json = await res.json();
+        const { token, user } = json.data;
         set({ token, user });
         return { token, user };
       },

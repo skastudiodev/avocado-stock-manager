@@ -14,7 +14,8 @@
     "types": ["node"]
   },
   "include": [
-    "electron",
+    "electron/main.ts",
+    "electron/preload.ts",
     "src/services/conversions.ts",
     "src/types/inventory.ts"
   ]

@@ -7,7 +7,7 @@
 //   • Prevent self-demotion, last admin protection
 // ============================================================================
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { httpClient } from '../services/httpClient'
 import { useAuth } from '../services/authStore'
 import { useToast } from './ui'
@@ -58,9 +58,11 @@ export default function UsersManagement({
     }
   }
 
-  // Initial load
-  // Note: In a real app, use useEffect. Here we'll load manually when component mounts
-  // by calling loadUsers from parent or using a useEffect hook
+  // Initial load on mount
+  useEffect(() => {
+    loadUsers()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const openCreateModal = () => {
     setEditingUser(null)
@@ -93,13 +95,10 @@ export default function UsersManagement({
     const { password, confirmPassword, ...rest } = formData
 
     if (editingUser) {
-      // Editing existing user
+      // Editing existing user. Only send password if the operator entered one.
       const updates: any = { ...rest }
-      if (resetPassword) {
-        if (!password) {
-          toast('error', 'New password required')
-          return
-        }
+      delete updates.username // username is not updatable
+      if (password) {
         if (password !== confirmPassword) {
           toast('error', 'Passwords do not match')
           return
@@ -169,6 +168,30 @@ export default function UsersManagement({
     }
   }
 
+  const handleDelete = async (user: User) => {
+    if (user.id === currentUser?.id) {
+      toast('error', 'Cannot delete yourself')
+      return
+    }
+    if (user.role === 'ADMIN' && user.is_active === 1) {
+      const adminCount = users.filter(u => u.role === 'ADMIN' && u.is_active === 1).length
+      if (adminCount <= 1) {
+        toast('error', 'Cannot delete the last active admin')
+        return
+      }
+    }
+    if (!window.confirm(`Permanently delete user "${user.username}"? This removes the account and cannot be undone.`)) return
+
+    try {
+      await httpClient.users.hardDelete(user.id)
+      toast('success', 'User deleted')
+      loadUsers()
+      onSaved()
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Delete failed')
+    }
+  }
+
   const handleChange = (field: string, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
@@ -214,6 +237,11 @@ export default function UsersManagement({
                       {u.id !== currentUser?.id && u.is_active === 1 && (
                         <Button variant="danger" size="sm" onClick={() => handleDeactivate(u)}>
                           Deactivate
+                        </Button>
+                      )}
+                      {u.id !== currentUser?.id && (
+                        <Button variant="danger" size="sm" onClick={() => handleDelete(u)}>
+                          Delete
                         </Button>
                       )}
                     </div>
