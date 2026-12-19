@@ -15,6 +15,22 @@ node --version  # Should show v20.x.x
 npm --version
 ```
 
+## ⚡ One-Click Setup (recommended)
+
+Everything below in one script: installs Node 20 + user-level PM2, creates
+the data dir, generates a `.env` with a fresh JWT secret, runs `npm ci`,
+starts the API under PM2 and registers it for boot:
+
+```bash
+cd ~/avocado-stock-manager/avocado-stock-server   # (or wherever you cloned)
+bash setup-linux.sh
+```
+
+It ends with your API URL — enter that in the Windows app
+(First-Run Wizard → manual entry → `http://<that-ip>:3001`).
+
+Manual steps, if you prefer:
+
 ## 1. Clone & Setup Server
 
 ```bash
